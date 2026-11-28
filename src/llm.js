@@ -66,7 +66,7 @@ async function checkJDBatchWithLLM(jobsBatch) {
       index,
       id: index,
       title: job.title || 'Unknown Title',
-      company: job.companyName || 'Unknown Company',
+      company: job.companyName || job.company || 'Unknown Company',
       description: prepareDescription(desc, maxCharsPerJob),
     };
   });

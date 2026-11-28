@@ -113,7 +113,7 @@ async function runApifySearch({ location, keywords }) {
   }
 
   const runInput = {
-    autoConvertToAiSearch: true,
+    autoConvertToAiSearch: process.env.APIFY_AI_SEARCH === 'true',
     datePosted: 'past24Hours',
     keywords,
     limitPerSource: 250,

@@ -38,7 +38,31 @@ const SEARCH_LOCATIONS = process.env.SEARCH_LOCATIONS
   ? process.env.SEARCH_LOCATIONS.split(/[;\n]/).map((s) => s.trim()).filter(Boolean)
   : DEFAULT_SEARCH_LOCATIONS;
 
-const SEARCH_KEYWORDS = (process.env.SEARCH_KEYWORDS || '').trim() || 'cybersecurity';
+const DEFAULT_SEARCH_KEYWORDS =
+  '(cybersecurity OR "SOC analyst" OR "application security" OR "penetration tester" OR "IAM" OR "infosec") NOT (senior OR lead OR manager OR director OR architect OR GRC)';
+
+/**
+ * Builds a single LinkedIn Boolean search query from SEARCH_KEYWORDS.
+ * Supports semicolon/newline-separated terms (auto-joined with OR) or a raw Boolean string.
+ */
+function buildSearchKeywords(raw) {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return DEFAULT_SEARCH_KEYWORDS;
+
+  if (/[;\n]/.test(trimmed)) {
+    const terms = trimmed
+      .split(/[;\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((s) => (/\s/.test(s) && !/^["(].*[")]$/.test(s) ? `"${s}"` : s));
+    if (terms.length > 1) return `(${terms.join(' OR ')})`;
+    if (terms.length === 1) return terms[0];
+  }
+
+  return trimmed;
+}
+
+const SEARCH_KEYWORDS = buildSearchKeywords(process.env.SEARCH_KEYWORDS);
 
 const parsedLocations = SEARCH_LOCATIONS.length > 0 ? SEARCH_LOCATIONS : DEFAULT_SEARCH_LOCATIONS;
 
@@ -52,7 +76,7 @@ const SEARCHES = parsedLocations.map((location) => ({
 const SECURITY_KEYWORDS = [
   'cybersecurity', 'security', 'cyber', 'soc', 'iam', 'siem', 'dlp', 'pentest', 'penetration',
   'vulnerability', 'malware', 'infosec', 'sailpoint', 'cyberark', 'saviynt',
-  'devsecops', 'defender', 'cnapp', 'cspm', 'beyondtrust', 'grc',
+  'devsecops', 'defender', 'cnapp', 'cspm', 'beyondtrust',
   'red team', 'blue team', 'purple team', 'incident response', 'exploit',
   'offensive', 'ethical hacker', 'bug bounty', 'reverse engineer',
   'binary analysis', 'adversary emulation', 'cwpp', 'dspm', 'sase', 'ztna',
@@ -65,7 +89,7 @@ const SENIORITY_EXCLUDE = [
   'head of', 'manager', 'architect', 'vp', 'vice president', 'avp', 'chief',
   'ii', 'iii', 'iv', 'l2', 'l3', 'l4', 'ciso', 'archt',
   'advisor', 'officer', 'specialist', 'expert', 'escalation',
-  'compliance', 'governance', 'risk', 'audit', 'auditor'
+  'compliance', 'governance', 'risk', 'audit', 'auditor', 'grc'
 ];
 
 // ---------- COMPANY FILTER ----------
@@ -150,6 +174,8 @@ module.exports = {
   GOOGLE_CLIENT_SECRET,
   GOOGLE_REFRESH_TOKEN,
   DEFAULT_SEARCH_LOCATIONS,
+  DEFAULT_SEARCH_KEYWORDS,
+  buildSearchKeywords,
   SEARCH_LOCATIONS: parsedLocations,
   SEARCH_KEYWORDS,
   SEARCHES,

@@ -6,9 +6,12 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const STATE_FILE_PATH = process.env.STATE_FILE_PATH || path.resolve(process.cwd(), '.state.json');
 const SEEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const REPOST_TTL_MS = 3 * 24 * 60 * 60 * 1000; // 3 days for repost fingerprint
+const REPOST_KEY_PREFIX = 'repost:';
 
 function getJobKey(job) {
   if (!job) return '';
@@ -17,6 +20,31 @@ function getJobKey(job) {
     job.id ||
     `${(job.title || '').toLowerCase().trim()}|${(job.companyName || job.company || '').toLowerCase().trim()}`
   );
+}
+
+/**
+ * Computes a secondary repost fingerprint (title|company|city|jdHash).
+ * Returns '' if title, company, or description is missing so genuine new roles
+ * without descriptions are never falsely suppressed as reposts.
+ */
+function getRepostKey(job) {
+  if (!job) return '';
+  const title = (job.title || '').toLowerCase().trim();
+  const company = (job.companyName || job.company || '').toLowerCase().trim();
+  const desc = (job.descriptionText || job.text || job.description || '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!title || !company || !desc) return '';
+
+  const city = (job._location || job.location || '').split(',')[0].toLowerCase().trim();
+  const jdHash = crypto.createHash('sha256').update(desc.slice(0, 400)).digest('hex').slice(0, 16);
+  return `${REPOST_KEY_PREFIX}${title}|${company}|${city}|${jdHash}`;
+}
+
+function getEntryTtl(key) {
+  return typeof key === 'string' && key.startsWith(REPOST_KEY_PREFIX) ? REPOST_TTL_MS : SEEN_TTL_MS;
 }
 
 function loadSeenJobs(filePath = STATE_FILE_PATH) {
@@ -30,7 +58,7 @@ function loadSeenJobs(filePath = STATE_FILE_PATH) {
     const entries = data.jobs || data;
     if (entries && typeof entries === 'object' && !Array.isArray(entries)) {
       for (const [key, timestamp] of Object.entries(entries)) {
-        if (typeof timestamp === 'number' && now - timestamp < SEEN_TTL_MS) {
+        if (typeof timestamp === 'number' && now - timestamp < getEntryTtl(key)) {
           seenMap.set(key, timestamp);
         }
       }
@@ -48,7 +76,7 @@ function saveSeenJobs(seenMap, filePath = STATE_FILE_PATH) {
     const cleanObj = {};
     if (seenMap instanceof Map) {
       for (const [key, timestamp] of seenMap.entries()) {
-        if (typeof timestamp === 'number' && now - timestamp < SEEN_TTL_MS) {
+        if (typeof timestamp === 'number' && now - timestamp < getEntryTtl(key)) {
           cleanObj[key] = timestamp;
         }
       }
@@ -68,7 +96,10 @@ function filterNewJobs(jobs, seenMap) {
   if (!seenMap || !(seenMap instanceof Map)) return jobs;
   return jobs.filter((job) => {
     const key = getJobKey(job);
-    return !key || !seenMap.has(key);
+    const repostKey = getRepostKey(job);
+    if (key && seenMap.has(key)) return false;
+    if (repostKey && seenMap.has(repostKey)) return false;
+    return true;
   });
 }
 
@@ -80,13 +111,19 @@ function markJobsSeen(jobs, seenMap) {
     if (key) {
       seenMap.set(key, now);
     }
+    const repostKey = getRepostKey(job);
+    if (repostKey) {
+      seenMap.set(repostKey, now);
+    }
   }
 }
 
 module.exports = {
   STATE_FILE_PATH,
   SEEN_TTL_MS,
+  REPOST_TTL_MS,
   getJobKey,
+  getRepostKey,
   loadSeenJobs,
   saveSeenJobs,
   filterNewJobs,
