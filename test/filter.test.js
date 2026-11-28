@@ -68,6 +68,9 @@ describe('passesTitleFilter', () => {
       'Security Compliance Officer',
       'Information Security Auditor',
       'Risk and Governance Analyst',
+      'GRC Analyst',
+      'Security GRC Analyst',
+      'Cybersecurity GRC Associate',
     ];
 
     for (const title of excludedTitles) {
@@ -331,6 +334,19 @@ describe('Dynamic Search Configuration', () => {
       assert.equal(search.keywords, SEARCH_KEYWORDS);
     }
   });
+
+  it('builds Boolean OR queries from semicolon-separated SEARCH_KEYWORDS', () => {
+    const { buildSearchKeywords, DEFAULT_SEARCH_KEYWORDS } = require('../src/config');
+    assert.equal(buildSearchKeywords(''), DEFAULT_SEARCH_KEYWORDS);
+    assert.equal(
+      buildSearchKeywords('cybersecurity; SOC analyst; appsec'),
+      '(cybersecurity OR "SOC analyst" OR appsec)'
+    );
+    assert.equal(
+      buildSearchKeywords('(cybersecurity OR infosec) NOT senior'),
+      '(cybersecurity OR infosec) NOT senior'
+    );
+  });
 });
 
 describe('Email Rendering & Helpers', () => {
@@ -361,6 +377,22 @@ describe('Email Rendering & Helpers', () => {
     assert.ok(cardHtml.includes('<table width="100%"'), 'Table layout should be used instead of flexbox');
   });
 
+  it('supports company/url fallbacks and escapes link attributes in job cards', () => {
+    const cardHtml = buildJobCard({
+      title: 'SOC Analyst',
+      company: 'Fallback Corp',
+      url: 'https://example.com/jobs?id=1&ref="test"',
+      location: 'Bengaluru, India',
+    });
+
+    assert.ok(cardHtml.includes('Fallback Corp'), 'Should fall back to job.company');
+    assert.ok(cardHtml.includes('Bengaluru'), 'Should fall back to job.location');
+    assert.ok(
+      cardHtml.includes('href="https://example.com/jobs?id=1&amp;ref=&quot;test&quot;"'),
+      'Should fall back to job.url and escape HTML attribute characters'
+    );
+  });
+
   it('includes company match column in summary stats card', () => {
     const summaryHtml = buildSummaryEmailHtml([], 1, 1, {
       totalRaw: 100,
@@ -389,11 +421,13 @@ describe('State Persistence & Cross-Run Deduplication', () => {
   const os = require('os');
   const {
     getJobKey,
+    getRepostKey,
     filterNewJobs,
     markJobsSeen,
     loadSeenJobs,
     saveSeenJobs,
     SEEN_TTL_MS,
+    REPOST_TTL_MS,
   } = require('../src/state');
 
   it('generates consistent job keys', () => {
@@ -416,19 +450,65 @@ describe('State Persistence & Cross-Run Deduplication', () => {
     assert.equal(newJobs[0].id, '2');
   });
 
-  it('persists and loads seen jobs with 7-day TTL pruning', () => {
+  it('suppresses identical reposts with new URLs while keeping different JDs or cities', () => {
+    const seenMap = new Map();
+    const originalJob = {
+      link: 'https://linkedin.com/jobs/view/101',
+      title: 'SOC Analyst',
+      companyName: 'Acme Corp',
+      _location: 'Bengaluru, Karnataka, India',
+      descriptionText: 'Monitor SIEM alerts and triage security incidents for our SOC team.',
+    };
+    markJobsSeen([originalJob], seenMap);
+
+    const exactRepostNewUrl = {
+      link: 'https://linkedin.com/jobs/view/999',
+      title: 'SOC Analyst',
+      companyName: 'Acme Corp',
+      _location: 'Bengaluru, Karnataka, India',
+      descriptionText: 'Monitor SIEM alerts and triage security incidents for our SOC team.',
+    };
+    const differentJdSameTitle = {
+      link: 'https://linkedin.com/jobs/view/1000',
+      title: 'SOC Analyst',
+      companyName: 'Acme Corp',
+      _location: 'Bengaluru, Karnataka, India',
+      descriptionText: 'Build Python automation and SOAR playbooks for cloud threat detection.',
+    };
+    const differentCitySameJd = {
+      link: 'https://linkedin.com/jobs/view/1001',
+      title: 'SOC Analyst',
+      companyName: 'Acme Corp',
+      _location: 'Pune, Maharashtra, India',
+      descriptionText: 'Monitor SIEM alerts and triage security incidents for our SOC team.',
+    };
+
+    const newJobs = filterNewJobs([exactRepostNewUrl, differentJdSameTitle, differentCitySameJd], seenMap);
+    assert.equal(newJobs.length, 2);
+    assert.deepEqual(newJobs.map((j) => j.link), [
+      'https://linkedin.com/jobs/view/1000',
+      'https://linkedin.com/jobs/view/1001',
+    ]);
+    assert.ok(getRepostKey(originalJob).startsWith('repost:'));
+  });
+
+  it('persists and loads seen jobs with 7-day primary TTL and 3-day repost TTL pruning', () => {
     const tempFile = path.join(os.tmpdir(), `test-state-${Date.now()}.json`);
     try {
       const seenMap = new Map();
       const now = Date.now();
       seenMap.set('recent-job', now);
-      seenMap.set('old-job', now - (SEEN_TTL_MS + 1000)); // expired
+      seenMap.set('old-job', now - (SEEN_TTL_MS + 1000)); // expired primary
+      seenMap.set('repost:recent', now);
+      seenMap.set('repost:expired', now - (REPOST_TTL_MS + 1000)); // expired repost
 
       saveSeenJobs(seenMap, tempFile);
 
       const loaded = loadSeenJobs(tempFile);
       assert.equal(loaded.has('recent-job'), true);
       assert.equal(loaded.has('old-job'), false, 'Expired job should be pruned');
+      assert.equal(loaded.has('repost:recent'), true);
+      assert.equal(loaded.has('repost:expired'), false, 'Expired repost key should be pruned');
     } finally {
       if (fs.existsSync(tempFile)) {
         fs.unlinkSync(tempFile);

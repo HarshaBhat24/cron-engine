@@ -48,10 +48,10 @@ function encodeMimeSubject(subject) {
  * @returns {string} HTML string
  */
 function buildJobCard(job) {
-  const title    = escapeHtml(job.title    || 'Unknown Title');
-  const company  = escapeHtml(job.companyName || 'Unknown Company');
-  const location = escapeHtml((job._location || '').split(',')[0]);
-  const link     = job.link || '#';
+  const title    = escapeHtml(job.title || 'Unknown Title');
+  const company  = escapeHtml(job.companyName || job.company || 'Unknown Company');
+  const location = escapeHtml((job._location || job.location || '').split(',')[0]);
+  const link     = escapeHtml(job.link || job.jobUrl || job.url || '#');
 
   const rawDesc = (job.descriptionText || job.text || job.description || '').trim();
   const isTruncated = rawDesc.length > MAX_EMAIL_DESC_CHARS;
