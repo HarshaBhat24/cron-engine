@@ -517,3 +517,65 @@ describe('State Persistence & Cross-Run Deduplication', () => {
   });
 });
 
+describe('Email Subject & Batch Formatting', () => {
+  const { buildEmailSubject, buildBatchEmailHtml } = require('../src/email');
+
+  it('formats subject with total actual job count', () => {
+    assert.equal(buildEmailSubject(0), 'You have 0 jobs today');
+    assert.equal(buildEmailSubject(1), 'You have 1 job today');
+    assert.equal(buildEmailSubject(7), 'You have 7 jobs today');
+  });
+
+  it('includes total actual job count in batched and summary subjects', () => {
+    assert.equal(
+      buildEmailSubject(10, { batchNum: 1, totalBatches: 3, isLastBatch: false }),
+      'You have 10 jobs today [1/3]'
+    );
+    assert.equal(
+      buildEmailSubject(10, { batchNum: 3, totalBatches: 3, isLastBatch: true }),
+      'You have 10 jobs today [3/3 - Summary]'
+    );
+  });
+
+  it('formats heartbeat subject with 0 jobs', () => {
+    assert.equal(
+      buildEmailSubject(0, { isHeartbeat: true }),
+      'You have 0 jobs today [Heartbeat]'
+    );
+  });
+
+  it('renders batch email HTML with batch indicator', () => {
+    const html = buildBatchEmailHtml(
+      [{ title: 'SOC Analyst', companyName: 'Acme', link: 'https://example.com' }],
+      1,
+      2
+    );
+    assert.ok(html.includes('Mail 1 of 2'));
+    assert.ok(html.includes('SOC Analyst'));
+  });
+});
+
+describe('LLM Screening & Project Consistency', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const { checkJDBatchWithLLM } = require('../src/llm');
+
+  it('handles empty job batches safely', async () => {
+    const result = await checkJDBatchWithLLM([]);
+    assert.deepEqual(result, []);
+  });
+
+  it('keeps README.md and GEMINI.md present with AUTO-SYNC markers', () => {
+    const root = path.resolve(__dirname, '..');
+    const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+    const gemini = fs.readFileSync(path.join(root, 'GEMINI.md'), 'utf8');
+
+    assert.ok(readme.includes('<!-- AUTO-SYNC:START defaults -->'));
+    assert.ok(readme.includes('<!-- AUTO-SYNC:START structure -->'));
+    assert.ok(readme.includes('You have X jobs today'));
+    assert.ok(gemini.includes('Master Prompt'));
+    assert.ok(gemini.includes('<!-- AUTO-SYNC:START repo-map -->'));
+  });
+});
+
+

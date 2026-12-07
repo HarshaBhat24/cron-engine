@@ -79,13 +79,13 @@ async function findUsableToken(fromIndex) {
     if (remaining > 0) {
       const isLastToken = i === APIFY_TOKENS.length - 1;
       const display = remaining === Infinity
-        ? 'quota API unreachable – assuming valid'
+        ? 'quota API unreachable - assuming valid'
         : `$${remaining.toFixed(3)} USD remaining`;
       console.log(`[Apify] Using ${key} (${display})${isLastToken ? ' ⚠️  LAST TOKEN' : ''}`);
       return { index: i, key, value, isLastToken };
     }
 
-    console.warn(`[Apify] ${key} is exhausted ($0 remaining) – trying next token…`);
+    console.warn(`[Apify] ${key} is exhausted ($0 remaining) - trying next token…`);
   }
   return null; // all tokens from fromIndex onward are exhausted
 }
@@ -156,14 +156,14 @@ async function runApifySearch({ location, keywords }) {
     // Fix #2: auth/quota rejection at scrape time → invalidate cache, try next token
     if (resp.status === 401 || resp.status === 402 || resp.status === 403) {
       console.warn(
-        `[Apify] ${key} rejected by scraper (HTTP ${resp.status}) – trying next token…`
+        `[Apify] ${key} rejected by scraper (HTTP ${resp.status}) - trying next token…`
       );
       _cachedIdx = -1;        // invalidate cache
       startIdx = index + 1;   // advance past this token
       continue;
     }
 
-    // Non-auth error (e.g. 500 server error) – not a token issue, throw immediately
+    // Non-auth error (e.g. 500 server error) - not a token issue, throw immediately
     if (!resp.ok) {
       throw new Error(
         `Apify run failed for ${location}: ${resp.status} ${await resp.text()}`
