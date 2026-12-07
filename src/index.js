@@ -16,6 +16,7 @@ const { runApifySearch }   = require('./apify');
 const { filterJobs, deduplicateJobs, passesCompanyFilter, evaluateJob } = require('./filter');
 const { checkJDBatchWithLLM, sleep } = require('./llm');
 const {
+  buildEmailSubject,
   buildBatchEmailHtml,
   buildSummaryEmailHtml,
   buildZeroResultEmailHtml,
@@ -29,10 +30,7 @@ const {
 } = require('./state');
 
 async function sendZeroResultHeartbeat(stats) {
-  const dateStr = new Date().toISOString().slice(0, 10);
-  const cities = SEARCHES.map((s) => s.location.split(',')[0].trim());
-  const locationLabel = cities.length <= 3 ? cities.join(' & ') : `${cities.slice(0, 2).join(' & ')} +${cities.length - 2} more`;
-  const subject = `Cybersecurity Jobs (0-2 yrs) - ${locationLabel} - ${dateStr} [Heartbeat - 0 Jobs]`;
+  const subject = buildEmailSubject(0, { isHeartbeat: true });
   const html = buildZeroResultEmailHtml(stats);
   try {
     const { messageId } = await sendEmailViaGmail(html, subject);
@@ -57,7 +55,7 @@ async function main() {
   if (!APIFY_TOKENS || APIFY_TOKENS.length === 0) {
     throw new Error('Missing APIFY_TOKEN in .env (at least one token is required)');
   }
-  console.log(`[Config] ${APIFY_TOKENS.length} Apify token(s) configured – will use fallback chain if quota runs out.`);
+  console.log(`[Config] ${APIFY_TOKENS.length} Apify token(s) configured - will use fallback chain if quota runs out.`);
   if (!GOOGLE_REFRESH_TOKEN) {
     throw new Error('Missing GOOGLE_REFRESH_TOKEN - run: npm run auth');
   }
@@ -251,7 +249,6 @@ async function main() {
   uniqueApprovedJobs.sort((a, b) => (a._location || '').localeCompare(b._location || ''));
 
   // Step 7: Send HTML digest email(s)
-  const dateStr      = new Date().toISOString().slice(0, 10);
   const isBatched    = MAIL_BATCH_SIZE > 1;
   const batchSize    = isBatched ? MAIL_BATCH_SIZE : uniqueApprovedJobs.length;
   const totalBatches = Math.max(1, Math.ceil(uniqueApprovedJobs.length / batchSize));
@@ -266,14 +263,11 @@ async function main() {
     const batchJobs   = uniqueApprovedJobs.slice(i * batchSize, (i + 1) * batchSize);
     const isLastBatch = batchNum === totalBatches;
 
-    const cities = SEARCHES.map((s) => s.location.split(',')[0].trim());
-    const locationLabel = cities.length <= 3 ? cities.join(' & ') : `${cities.slice(0, 2).join(' & ')} +${cities.length - 2} more`;
-
-    const subject = totalBatches === 1
-      ? `Cybersecurity Jobs (0-2 yrs) - ${locationLabel} - ${dateStr}`
-      : (isLastBatch
-          ? `Cybersecurity Jobs (0-2 yrs) - ${locationLabel} - ${dateStr} [${batchNum}/${totalBatches} - Summary]`
-          : `Cybersecurity Jobs (0-2 yrs) - ${locationLabel} - ${dateStr} [${batchNum}/${totalBatches}]`);
+    const subject = buildEmailSubject(totalFinalCount, {
+      batchNum,
+      totalBatches,
+      isLastBatch,
+    });
 
     const html = isLastBatch
       ? buildSummaryEmailHtml(batchJobs, batchNum, totalBatches, {

@@ -32,6 +32,37 @@ function encodeMimeSubject(subject) {
 }
 
 /**
+ * Builds the email subject line using the total actual number of matched jobs.
+ * @param {number} totalJobs
+ * @param {object} [opts]
+ * @param {number} [opts.batchNum=1]
+ * @param {number} [opts.totalBatches=1]
+ * @param {boolean} [opts.isLastBatch=false]
+ * @param {boolean} [opts.isHeartbeat=false]
+ * @returns {string}
+ */
+function buildEmailSubject(totalJobs, opts = {}) {
+  const {
+    batchNum = 1,
+    totalBatches = 1,
+    isLastBatch = false,
+    isHeartbeat = false,
+  } = opts;
+  const count = Number.isFinite(totalJobs) ? totalJobs : 0;
+  const base = `You have ${count} ${count === 1 ? 'job' : 'jobs'} today`;
+
+  if (isHeartbeat) {
+    return `${base} [Heartbeat]`;
+  }
+  if (totalBatches <= 1) {
+    return base;
+  }
+  return isLastBatch
+    ? `${base} [${batchNum}/${totalBatches} - Summary]`
+    : `${base} [${batchNum}/${totalBatches}]`;
+}
+
+/**
  * Builds a single job card.
  *
  * Design decisions driven by Gmail's sanitizer constraints:
@@ -369,6 +400,7 @@ async function sendEmailViaGmail(htmlBody, subject, opts = {}) {
 module.exports = {
   escapeHtml,
   encodeMimeSubject,
+  buildEmailSubject,
   buildJobCard,
   buildJobCards,
   buildBatchEmailHtml,
