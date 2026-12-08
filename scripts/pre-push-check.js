@@ -140,11 +140,13 @@ function syncDocs() {
   }
 
   const geminiPath = path.join(ROOT, 'GEMINI.md');
-  const oldGemini = fs.readFileSync(geminiPath, 'utf8');
-  const newGemini = replaceAutoSyncBlock(oldGemini, 'repo-map', buildGeminiRepoMap(config, pkg));
-  if (newGemini !== oldGemini) {
-    fs.writeFileSync(geminiPath, newGemini, 'utf8');
-    updatedFiles.push('GEMINI.md');
+  if (fs.existsSync(geminiPath)) {
+    const oldGemini = fs.readFileSync(geminiPath, 'utf8');
+    const newGemini = replaceAutoSyncBlock(oldGemini, 'repo-map', buildGeminiRepoMap(config, pkg));
+    if (newGemini !== oldGemini) {
+      fs.writeFileSync(geminiPath, newGemini, 'utf8');
+      updatedFiles.push('GEMINI.md');
+    }
   }
 
   if (updatedFiles.length > 0) {

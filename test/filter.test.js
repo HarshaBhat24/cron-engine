@@ -565,16 +565,20 @@ describe('LLM Screening & Project Consistency', () => {
     assert.deepEqual(result, []);
   });
 
-  it('keeps README.md and GEMINI.md present with AUTO-SYNC markers', () => {
+  it('keeps README.md (and local GEMINI.md if present) in sync with AUTO-SYNC markers', () => {
     const root = path.resolve(__dirname, '..');
     const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-    const gemini = fs.readFileSync(path.join(root, 'GEMINI.md'), 'utf8');
 
     assert.ok(readme.includes('<!-- AUTO-SYNC:START defaults -->'));
     assert.ok(readme.includes('<!-- AUTO-SYNC:START structure -->'));
     assert.ok(readme.includes('You have X jobs today'));
-    assert.ok(gemini.includes('Master Prompt'));
-    assert.ok(gemini.includes('<!-- AUTO-SYNC:START repo-map -->'));
+
+    const geminiPath = path.join(root, 'GEMINI.md');
+    if (fs.existsSync(geminiPath)) {
+      const gemini = fs.readFileSync(geminiPath, 'utf8');
+      assert.ok(gemini.includes('Master Prompt'));
+      assert.ok(gemini.includes('<!-- AUTO-SYNC:START repo-map -->'));
+    }
   });
 });
 
